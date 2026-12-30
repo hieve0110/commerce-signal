@@ -5,6 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Commerce Signal</title>
 <meta name="description" content="커머스 경쟁사의 업데이트를 매일 아침 브리핑으로">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Commerce Signal">
+<meta property="og:title" content="Commerce Signal">
+<meta property="og:description" content="커머스 경쟁사의 공지와 업데이트를 매일 아침 브리핑으로">
+<meta property="og:locale" content="ko_KR">
+<meta name="twitter:card" content="summary">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect x='8' y='60' width='16' height='32' rx='3' fill='%231c1b19'/><rect x='32' y='44' width='16' height='48' rx='3' fill='%231c1b19'/><rect x='56' y='26' width='16' height='66' rx='3' fill='%231c1b19'/><rect x='80' y='8' width='16' height='84' rx='3' fill='%23ff5a1f'/></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -120,7 +126,10 @@
   @media (max-width: 380px) { .pair { grid-template-columns: 1fr; } }
   .tags { display: flex; flex-wrap: wrap; gap: 6px 12px; padding-top: 16px; font-size: 13px; color: var(--ink-2); }
   .tags .sig { margin-right: 4px; }
-  .src { display: block; margin-top: 20px; padding: 14px; text-align: center; border: 1px solid var(--ink); border-radius: 4px; font-weight: 700; text-decoration: none; }
+  .actions { display: grid; grid-template-columns: auto 1fr; gap: 8px; margin-top: 20px; }
+  .src { display: block; padding: 14px; text-align: center; border: 1px solid var(--ink); border-radius: 4px; font-weight: 700; text-decoration: none; }
+  .share { padding: 14px 18px; border-radius: 4px; background: var(--ink); color: var(--paper); font-weight: 700; text-align: center; }
+  .toast { position: fixed; left: 50%; bottom: 110px; z-index: 30; transform: translateX(-50%); padding: 10px 16px; border-radius: 999px; background: var(--ink); color: var(--paper); font-size: 14px; font-weight: 600; }
 </style>
 </head>
 <body>
@@ -303,7 +312,10 @@ function renderSheet(u) {
     ${qa('그래서 왜 중요해?', u.why_it_matters)}
     ${qa(u.kind === 'news' ? '기사 요약' : '원문 요약', u.summary)}
     <div class="tags">${signalBars(score(u))}<span>중요도 ${score(u)}</span>${keywords.map(k => `<span>#${esc(k)}</span>`).join('')}</div>
-    ${u.url ? `<a class="src" href="${esc(u.url)}" target="_blank" rel="noopener">${u.kind === 'news' ? '기사 원문 보기' : '원문 공지 보기'} ↗</a>` : ''}`;
+    <div class="actions">
+      <button class="share" id="share" data-id="${esc(u.id)}" data-title="${esc(u.headline || u.title)}">공유하기</button>
+      ${u.url ? `<a class="src" href="${esc(u.url)}" target="_blank" rel="noopener">${u.kind === 'news' ? '기사 원문 보기' : '원문 공지 보기'} ↗</a>` : ''}
+    </div>`;
 }
 
 // 주소 끝이 #/u/아이디 이면 상세 시트를 열어요 (휴대폰 뒤로가기로 닫히도록)
@@ -320,6 +332,24 @@ function route() {
 // ============================================================
 function closeSheet() { history.length > 1 && location.hash ? history.back() : (location.hash = ''); }
 
+// 공유는 #이 없는 /u/<ID> 주소로 해요. 메신저가 이 주소를 읽으면 서버(api/share.js)가
+// 글 제목을 미리보기로 보여주고, 사람이 열면 다시 이 화면의 상세 시트로 돌아와요.
+async function shareItem(id, title) {
+  const url = `${location.origin}/u/${encodeURIComponent(id)}`;
+  try {
+    if (navigator.share) { await navigator.share({ title, url }); return; }
+    await navigator.clipboard.writeText(url);
+    toast('공유 링크를 복사했어요');
+  } catch (err) {
+    if (err?.name !== 'AbortError') prompt('이 링크를 복사해서 공유하세요', url);
+  }
+}
+function toast(text) {
+  const el = Object.assign(document.createElement('div'), { className: 'toast', textContent: text });
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 2000);
+}
+
 document.addEventListener('click', (e) => {
   const row = e.target.closest('.row');
   if (row) {
@@ -333,6 +363,8 @@ document.addEventListener('click', (e) => {
   if (kind) { state.kind = kind.dataset.kind; renderPage(); return; }
   if (e.target.closest('#reset')) { state.hidden.clear(); renderPage(); return; }
   if (e.target.closest('#close') || e.target.id === 'shade') { closeSheet(); return; }
+  const share = e.target.closest('#share');
+  if (share) { shareItem(share.dataset.id, share.dataset.title); return; }
 
   const item = e.target.closest('[data-id]');
   if (item) location.hash = '#/u/' + encodeURIComponent(item.dataset.id);
